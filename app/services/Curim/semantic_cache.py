@@ -5,6 +5,8 @@ import numpy as np
 from typing import Optional, Dict
 import json
 import os
+import re
+import unicodedata
 
 import logging
 
@@ -12,11 +14,31 @@ from app.services.Curim.language import detect_language
 
 logger = logging.getLogger(__name__)
 
+# Palabras que no cambian lo que se pregunta
+_STOPWORDS = set("""
+a al como con cual cuales cuanto cuanta cuantos cuantas de del el en es esta este la las lo los me mi mis
+para por que se son su sus un una uno y o hay tengo tienes tiene tenemos tienen sobre puedes puede dime decir
+the a an of for in on to is are what which how much many my do does can you tell me about and or
+""".split())
+
+
+def _content_words(text: str) -> frozenset:
+    """Palabras con significado, sin tildes ni mayúsculas."""
+    plain = unicodedata.normalize("NFKD", (text or "").lower())
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    return frozenset(w for w in re.findall(r"\w+", plain) if w not in _STOPWORDS)
+
 class SemanticCache:
     """
     Caché basado en similitud semántica
     Permite reutilizar respuestas para preguntas similares
+
+    Solo reutiliza si además la pregunta tiene las mismas palabras con
+    significado: "deducible del plan Oro" y "deducible del plan Plata" se
+    parecen mucho para el modelo, pero no tienen la misma respuesta.
     """
+
+    MAX_ENTRIES = 2000
     
     def __init__(self, similarity_threshold: float = 0.85, embedding_model=None):
         self.cache_file = "./storage/Curim_data/cache/semantic_cache.json"
@@ -64,6 +86,7 @@ class SemanticCache:
         # los embeddings son multilingües y una pregunta en inglés casi igual
         # a una en español devolvería la respuesta en español.
         lang = detect_language(question)
+        words = _content_words(question)
         best_match = None
         best_similarity = 0
 
@@ -71,7 +94,7 @@ class SemanticCache:
             if entry.get('user_id') != user_id:
                 continue
             entry_lang = entry.get('lang') or detect_language(entry.get('question'))
-            if entry_lang != lang:
+            if entry_lang != lang or _content_words(entry.get('question')) != words:
                 continue
             
             cached_embedding = np.array(entry['embedding'])
@@ -120,5 +143,8 @@ class SemanticCache:
             'embedding': embedding,
             'cached_at': datetime.now(timezone.utc).isoformat()
         }
+        # Las más antiguas salen primero (el dict conserva el orden de inserción)
+        while len(self.cache) > self.MAX_ENTRIES:
+            self.cache.pop(next(iter(self.cache)))
         
         self._save_cache()

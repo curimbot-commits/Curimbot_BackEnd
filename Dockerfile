@@ -19,6 +19,11 @@ COPY requirements.txt .
 # Actualizar pip
 RUN pip install --upgrade pip
 
+# torch solo CPU: el servidor no tiene GPU y la versión de PyPI trae las
+# librerías CUDA (varios GB). Después requirements.txt la da por instalada.
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
+    "torch==$(grep -E '^torch==' requirements.txt | cut -d= -f3 | tr -d '\r')"
+
 # Instalar dependencias
 RUN pip install --no-cache-dir -r requirements.txt
 

@@ -17,6 +17,7 @@ import logging
 import os
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
@@ -253,6 +254,10 @@ def root():
     }
 
 
+# Hora de arranque: tras un push, si cambia, el despliegue nuevo ya está corriendo
+STARTED_AT = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
 @app.get("/health", tags=["sistema"])
 async def health():
     """Health check para load balancers y monitoreo."""
@@ -270,6 +275,7 @@ async def health():
         "status": "ok" if db_ok else "degraded",
         "database": "connected" if db_ok else "error",
         "active_ws_connections": cm.active_count,
+        "started_at": STARTED_AT,
     }
 
 

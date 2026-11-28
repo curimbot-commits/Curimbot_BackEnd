@@ -11,7 +11,7 @@ import time
 from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from app.enums.enums import AIChannel, AIInteractionStatus
 from app.models.models import (
@@ -44,7 +44,8 @@ def accessible_documents(
     usuario: los suyos y los públicos (los que sube un admin). Misma regla
     que la descarga de documentos.
     """
-    query = db.query(Document).filter(accessible_filter(user_id))
+    # Sin el archivo cifrado: el asistente solo usa el id y el texto
+    query = db.query(Document).options(defer(Document.blob_enc)).filter(accessible_filter(user_id))
     if document_ids:
         query = query.filter(Document.id.in_(document_ids))
     return query.all()

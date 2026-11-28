@@ -27,13 +27,17 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.core.rate_limit import rate_limit
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
-from typing import List, Optional
+from typing import List, Optional, Union
+
+import httpx
+from google.genai import errors as genai_errors
 import logging
 
 from app.schemas.Curim_schemas import (
     CurimQueryRequest,
     CurimResponse,
-    ConversationHistory,
+    ConversationSummary,
+    HistoryMessage,
     CurimStatus,
     DocumentSyncRequest,
     DocumentSyncResponse
@@ -185,8 +189,13 @@ def ask_Curim(
         )
         
         return CurimResponse(**result)
-    
+
     except Exception as e:
+        if _model_unavailable(e):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="El asistente está muy ocupado en este momento. Intenta de nuevo en unos segundos.",
+            )
         logger.exception(f"Error procesando pregunta para usuario {current_user.id}: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -194,7 +203,14 @@ def ask_Curim(
         )
 
 
-@router.get("/history", response_model=List[ConversationHistory])
+def _model_unavailable(error: Exception) -> bool:
+    """Saturación, límite de uso o timeout de Gemini: es temporal, no un fallo nuestro."""
+    if isinstance(error, httpx.TransportError):
+        return True
+    return isinstance(error, genai_errors.APIError) and error.code in {429, 500, 502, 503, 504}
+
+
+@router.get("/history", response_model=Union[List[HistoryMessage], List[ConversationSummary]])
 def get_conversation_history(
     conversation_id: Optional[int] = None,
     limit: int = 50,
@@ -230,7 +246,8 @@ def get_conversation_history(
         db (Session): Sesión de base de datos (inyectada automáticamente)
     
     Returns:
-        List[ConversationHistory]: Lista de mensajes ordenados cronológicamente:
+        Sin conversation_id: las 10 conversaciones más recientes (ConversationSummary).
+        Con conversation_id: sus mensajes en orden (HistoryMessage):
             - id: ID único del mensaje
             - conversation_id: ID de la conversación
             - question: Pregunta del usuario

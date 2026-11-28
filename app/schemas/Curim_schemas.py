@@ -76,6 +76,27 @@ class ConversationMessage(BaseModel):
     sources: List[int] = Field(default=[])
     sources_info: List[CurimSourceInfo] = Field(default=[])
 
+class HistoryMessage(BaseModel):
+    """Mensaje de una conversación, tal como lo devuelve GET /assistant/history?conversation_id="""
+    id: int
+    role: str = Field(..., description="'user' o 'assistant'")
+    content: str
+    timestamp: datetime
+    sources: List[int] = Field(default=[])
+    sources_info: List[CurimSourceInfo] = Field(default=[])
+    confidence: Optional[float] = None
+    from_cache: Optional[bool] = None
+
+
+class ConversationSummary(BaseModel):
+    """Conversación en la lista de GET /assistant/history"""
+    conversation_id: int
+    title: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+    message_count: int
+
+
 class ConversationHistory(BaseModel):
     """Historial de conversación"""
     conversation_id: int

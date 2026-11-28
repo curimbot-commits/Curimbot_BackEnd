@@ -1,0 +1,56 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only
+          MYSQL_DATABASE: curim_db
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pci-only"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+
+    env:
+      # Solo para CI: base de datos del contenedor de arriba, sin datos reales.
+      DATABASE_URL: mysql+pymysql://root:ci-only@127.0.0.1:3306/curim_db?charset=utf8mb4
+      ENV: development
+      # Los tests no llaman a Gemini (lo sustituyen); solo hace falta que exista.
+      GEMINI_API_KEY: ci-placeholder
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Dependencias del sistema
+        run: sudo apt-get update && sudo apt-get install -y portaudio19-dev ffmpeg
+
+      - name: Dependencias de Python (torch solo CPU, como en el Dockerfile)
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu \
+            "torch==$(grep -E '^torch==' requirements.txt | cut -d= -f3 | tr -d '\r')"
+          pip install -r requirements.txt
+
+      - name: Modelo de embeddings en caché
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ hashFiles('requirements.txt') }}
+
+      - name: Tests
+        run: python -m pytest -q
