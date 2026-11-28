@@ -44,7 +44,7 @@ jobs:
         run: |
           pip install --index-url https://download.pytorch.org/whl/cpu \
             "torch==$(grep -E '^torch==' requirements.txt | cut -d= -f3 | tr -d '\r')"
-          pip install -r requirements.txt
+          pip install -r requirements.txt pytest==9.0.2
 
       - name: Modelo de embeddings en caché
         uses: actions/cache@v4
