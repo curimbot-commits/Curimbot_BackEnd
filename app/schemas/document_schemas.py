@@ -62,6 +62,8 @@ class DocumentSearchOut(BaseModel):
     file_type: FileType
     created_at: datetime
     uploaded_by_name: Optional[str] = Field(None, description="Nombre del usuario que subió el documento")
+    pending_review: bool = Field(False, description="Su autor eliminó la cuenta; un administrador debe revisarlo")
+    review_reason: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 

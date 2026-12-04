@@ -1240,8 +1240,15 @@ class AuthService:
                     "No puede eliminarse a sí mismo"
                 )
 
-            with AuthService.db_transaction(db):
-                db.delete(target_user)
+            from app.services.account_deletion_service import (
+                NoHeirAdminError,
+                delete_account,
+            )
+
+            try:
+                delete_account(db, target_user, heir=admin_user)
+            except NoHeirAdminError as exc:
+                raise PermissionDeniedError(str(exc))
 
             logger.info(
                 "Usuario %s eliminado por el administrador %s",

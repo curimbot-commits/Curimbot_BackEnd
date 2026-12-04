@@ -10,7 +10,10 @@ través de `settings.COOKIE_*`, permitiendo despliegues consistentes entre
 entornos de desarrollo (HTTP) y producción (HTTPS).
 """
 
+from typing import Optional
+
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from app.services import security_service
 import logging
 from .....schemas.auth_schemas import Token
@@ -38,6 +41,8 @@ from app.services.auth_service import (
 )
 
 from app.services.login_alert_service import LoginAlertService
+from app.services.account_deletion_service import NoHeirAdminError, delete_account
+from app.services.oauth_service import OAUTH_NO_PASSWORD
 from app.services.email_service import EmailService
 from app.services.notification_service import NotificationService
 from app.core.config import settings
@@ -346,6 +351,66 @@ def logout(
         )
         _clear_auth_cookies(err_response)
         return err_response
+
+class AccountDeleteRequest(BaseModel):
+    """Confirmación para eliminar la propia cuenta."""
+    password: Optional[str] = None
+    # Cuentas creadas con Google no tienen contraseña: confirman con su correo
+    confirm_email: Optional[str] = None
+
+
+@router.post(
+    "/account/delete",
+    summary="Eliminar mi cuenta",
+    dependencies=[Depends(rate_limit(5, 60))],
+)
+def delete_my_account(
+    body: AccountDeleteRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Elimina la cuenta del usuario autenticado y cierra su sesión.
+
+    Sus documentos privados se borran; los publicados en la base compartida
+    pasan a otro administrador, pendientes de revisión.
+
+    Raises:
+        HTTPException 400: La contraseña o el correo de confirmación no coinciden.
+        HTTPException 409: Es el único administrador activo.
+    """
+    if current_user.password_hash == OAUTH_NO_PASSWORD:
+        confirmed = (body.confirm_email or "").strip().lower() == current_user.email.lower()
+    else:
+        confirmed = bool(body.password) and security_service.verify_password(
+            body.password, current_user.password_hash
+        )
+    if not confirmed:
+        # 400 y no 401: el frontend trata 401 como sesión expirada
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="La confirmación no coincide",
+        )
+
+    try:
+        result = delete_account(db, current_user)
+    except NoHeirAdminError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Eres el único administrador activo. Asigna otro administrador antes de eliminar tu cuenta.",
+        )
+
+    response = JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content={
+            "message": "Cuenta eliminada",
+            "deleted_documents": result.deleted_documents,
+            "documents_for_review": result.documents_for_review,
+        },
+    )
+    _clear_auth_cookies(response)
+    return response
+
 
 @router.post("/refresh", summary="Renovar tokens", dependencies=[Depends(rate_limit(30, 60))])
 def refresh_token(

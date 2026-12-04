@@ -38,6 +38,8 @@ logger = logging.getLogger(__name__)
 
 # URLs de Google OAuth2
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+# password_hash de las cuentas creadas con Google: no corresponde a ninguna contraseña
+OAUTH_NO_PASSWORD = "OAUTH_NO_PASSWORD"
 GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
 GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 
@@ -328,7 +330,7 @@ class OAuthService:
             new_user = User(
                 name=name.strip(),
                 email=email.lower().strip(),
-                password_hash="OAUTH_NO_PASSWORD",  # Placeholder, no usable
+                password_hash=OAUTH_NO_PASSWORD,  # Placeholder, no usable
                 role_id=assigned_role.id,
                 provider=provider,
                 provider_id=provider_id,

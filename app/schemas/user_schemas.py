@@ -79,6 +79,8 @@ class UserInfoResponse(BaseModel):
     is_active: bool = True
     two_factor_enabled: bool
     profile_photo_url: Optional[str] = None
+    # False en cuentas creadas con Google: confirman acciones con su correo
+    has_password: bool = True
     
     model_config = ConfigDict(from_attributes=True)
 

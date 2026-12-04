@@ -57,6 +57,11 @@ class Document(Base, TimestampMixin):
 
     status = Column(String(20), default="uploaded", nullable=False, index=True)
 
+    # Documento compartido cuyo autor eliminó su cuenta: pasó a otro
+    # administrador y espera revisión (ver account_deletion_service).
+    pending_review = Column(Boolean, default=False, server_default="0", nullable=False)
+    review_reason = Column(String(255), nullable=True)
+
     __table_args__ = (
         Index('idx_uploaded_by_file_type', 'uploaded_by', 'file_type'),
         Index('idx_documents_uploaded_by_content_hash', 'uploaded_by', 'content_hash'),

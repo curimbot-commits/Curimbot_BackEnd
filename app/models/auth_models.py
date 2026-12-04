@@ -55,7 +55,8 @@ class User(Base, TimestampMixin):
     avatar      = Column(Text,        nullable=True)
 
     documents = relationship("Document", back_populates="owner", cascade="all, delete-orphan")
-    logs = relationship("Log", back_populates="user")
+    # Los registros de auditoría del usuario se borran con su cuenta (user_id es NOT NULL)
+    logs = relationship("Log", back_populates="user", cascade="all, delete-orphan")
     ai_interactions = relationship("AIInteractionLog", back_populates="user", cascade="all, delete-orphan")
     preferences = relationship("UserPreferences", back_populates="user", uselist=False, cascade="all, delete-orphan")
     login_alerts = relationship("LoginAlert", back_populates="user", cascade="all, delete-orphan")

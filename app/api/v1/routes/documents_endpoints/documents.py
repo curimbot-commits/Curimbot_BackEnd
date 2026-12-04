@@ -25,7 +25,8 @@ from app.db.database import SessionLocal
 from app.enums.enums import FileType
 from app.schemas.document_schemas import PaginatedDocumentsResponse
 from app.services.document_service import DocumentService
-from app.services.auth_service import get_current_user
+from app.services.auth_service import get_current_user, require_admin
+from app.models.document_models import Document
 
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -274,3 +275,30 @@ def get_documents(
             status_code=500, 
             detail="Error interno del servidor"
         )
+
+
+# =========================================================
+#  Revisión de documentos heredados de cuentas eliminadas
+# =========================================================
+
+@router.post("/{doc_id}/reviewed", response_model=dict)
+def mark_document_reviewed(
+    doc_id: int,
+    db: Session = Depends(get_db),
+    admin=Depends(require_admin),
+):
+    """
+    Marca como revisado un documento compartido cuyo autor eliminó su cuenta.
+
+    Raises:
+        HTTPException 403: El usuario no es administrador.
+        HTTPException 404: El documento no existe.
+    """
+    doc = db.get(Document, doc_id)
+    if doc is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Documento no encontrado")
+    doc.pending_review = False
+    doc.review_reason = None
+    db.commit()
+    logging.info("Documento %s revisado por el administrador %s", doc_id, admin.id)
+    return {"id": doc_id, "pending_review": False}

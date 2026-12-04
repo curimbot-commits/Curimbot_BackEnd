@@ -18,6 +18,7 @@ from app.models.models import User
 
 from app.schemas.common_schemas import LoginStatsResponse
 from app.schemas.user_schemas import UserInfoResponse
+from app.services.oauth_service import OAUTH_NO_PASSWORD
 from app.services.auth_service import (
     AuthService,
     InvalidCredentialsError,
@@ -104,7 +105,8 @@ def get_current_user_info(current_user: User = Depends(get_current_user)):
             created_at=current_user.created_at,
             last_login=current_user.last_login,
             is_active=current_user.is_active,
-            two_factor_enabled=current_user.two_factor_enabled
+            two_factor_enabled=current_user.two_factor_enabled,
+            has_password=current_user.password_hash != OAUTH_NO_PASSWORD,
         )
     except Exception as e:
         logger.exception(f"Error getting user info for user {current_user.id}: {e}")
